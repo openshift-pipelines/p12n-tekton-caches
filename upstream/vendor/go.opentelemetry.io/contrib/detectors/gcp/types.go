@@ -1,7 +1,7 @@
 // Copyright The OpenTelemetry Authors
 // SPDX-License-Identifier: Apache-2.0
 
-package gcp
+package gcp // import "go.opentelemetry.io/contrib/detectors/gcp"
 
 import "github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp"
 
