@@ -15,6 +15,8 @@ import (
 )
 
 func Compress(source, target string) error {
+	source = filepath.Clean(source)
+
 	// Create the destination file
 	tarfile, err := os.Create(target)
 	if err != nil {
@@ -30,66 +32,54 @@ func Compress(source, target string) error {
 	tarball := tar.NewWriter(gz)
 	defer tarball.Close()
 
-	// Create a root filesystem to safely access files
-	sourceAbs, err := filepath.Abs(source)
+	root, err := os.OpenRoot(source)
 	if err != nil {
-		return fmt.Errorf("getting absolute source path: %w", err)
+		return fmt.Errorf("opening source directory: %w", err)
 	}
+	defer root.Close()
 
-	fsys := os.DirFS(sourceAbs)
-
-	// Walk through the source directory using fs.WalkDir for safer access
-	err = fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return fmt.Errorf("walking to %s: %w", path, err)
+	// Walk using root-scoped paths to avoid symlink TOCTOU (gosec G122).
+	err = fs.WalkDir(root.FS(), ".", func(rel string, _ fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return fmt.Errorf("walking to %s: %w", rel, walkErr)
 		}
 
-		info, err := d.Info()
+		info, err := root.Lstat(rel)
 		if err != nil {
-			return fmt.Errorf("getting file info for %s: %w", path, err)
+			return fmt.Errorf("stat %s: %w", rel, err)
 		}
 
 		var linkTarget string
 		if info.Mode()&os.ModeSymlink != 0 {
-			// For symlinks, we need to read the target using the full path
-			fullPath := filepath.Join(sourceAbs, path)
-			linkTarget, err = os.Readlink(fullPath)
+			linkTarget, err = root.Readlink(rel)
 			if err != nil {
 				return fmt.Errorf("reading symlink: %w", err)
 			}
 		}
 
-		// Create tar header
 		header, err := tar.FileInfoHeader(info, linkTarget)
 		if err != nil {
 			return fmt.Errorf("creating tar header: %w", err)
 		}
 
-		header.Name = path
+		header.Name = filepath.ToSlash(rel)
 
-		// Preserve UID/GID
 		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
 			header.Uid = int(stat.Uid)
 			header.Gid = int(stat.Gid)
 		}
 
-		// Write header
 		if err := tarball.WriteHeader(header); err != nil {
 			return fmt.Errorf("writing header: %w", err)
 		}
 
-		// Write file content for regular files only
 		if info.Mode().IsRegular() {
-			// Use the filesystem interface to open files safely (prevents TOCTOU)
-			file, err := fsys.Open(path)
+			file, err := root.Open(rel)
 			if err != nil {
 				return fmt.Errorf("opening file: %w", err)
 			}
-
-			// Copy file content and close immediately to prevent file descriptor exhaustion
 			_, copyErr := io.Copy(tarball, file)
 			closeErr := file.Close()
-
 			if copyErr != nil {
 				return fmt.Errorf("copying file data: %w", copyErr)
 			}
