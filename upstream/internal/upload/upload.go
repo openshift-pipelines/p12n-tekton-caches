@@ -10,12 +10,11 @@ import (
 	"github.com/openshift-pipelines/tekton-caches/internal/provider/oci"
 )
 
-func Upload(ctx context.Context, hash, target, folder string, insecure bool) (string, error) {
-	var digest string
+func Upload(ctx context.Context, hash, target, folder string, insecure bool) error {
 	target = strings.ReplaceAll(target, "{{hash}}", hash)
 	u, err := url.Parse(target)
 	if err != nil {
-		return digest, err
+		return err
 	}
 	newTarget := strings.TrimPrefix(target, u.Scheme+"://")
 	switch u.Scheme {
@@ -24,6 +23,6 @@ func Upload(ctx context.Context, hash, target, folder string, insecure bool) (st
 	case "s3", "gs":
 		return blob.Upload(ctx, *u, folder)
 	default:
-		return digest, fmt.Errorf("unknown schema: %s", target)
+		return fmt.Errorf("unknown schema: %s", target)
 	}
 }

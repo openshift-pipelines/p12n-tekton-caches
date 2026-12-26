@@ -41,9 +41,8 @@ func init() {
 	storageinternal.WithMetricInterval = withMetricInterval
 	storageinternal.WithMeterProvider = withMeterProvider
 	storageinternal.WithReadStallTimeout = withReadStallTimeout
-	storageinternal.WithDirectConnectivityEnforced = withDirectConnectivityEnforced
-	storageinternal.WithOtelMetrics = withOtelMetrics
-	storageinternal.WithOtelDebugMetrics = withOtelDebugMetrics
+	storageinternal.WithGRPCBidiReads = withGRPCBidiReads
+	storageinternal.WithZonalBucketAPIs = withZonalBucketAPIs
 }
 
 // getDynamicReadReqIncreaseRateFromEnv returns the value set in the env variable.
@@ -81,8 +80,6 @@ type storageConfig struct {
 	useJSONforReads        bool
 	readAPIWasSet          bool
 	disableClientMetrics   bool
-	enableOtelMetrics      bool
-	enableOtelDebugMetrics bool
 	metricExporter         *metric.Exporter
 	metricInterval         time.Duration
 	meterProvider          *metric.MeterProvider
@@ -90,7 +87,6 @@ type storageConfig struct {
 	readStallTimeoutConfig *experimental.ReadStallTimeoutConfig
 	grpcBidiReads          bool
 	grpcAppendableUploads  bool
-	grpcDirectPathEnforced bool
 }
 
 // newStorageConfig generates a new storageConfig with all the given
@@ -109,18 +105,6 @@ func newStorageConfig(opts ...option.ClientOption) storageConfig {
 type storageClientOption interface {
 	option.ClientOption
 	ApplyStorageOpt(*storageConfig)
-}
-
-func withDirectConnectivityEnforced() option.ClientOption {
-	return &withDirectPathEnforced{}
-}
-
-type withDirectPathEnforced struct {
-	internaloption.EmbeddableAdapter
-}
-
-func (w *withDirectPathEnforced) ApplyStorageOpt(c *storageConfig) {
-	c.grpcDirectPathEnforced = true
 }
 
 // WithJSONReads is an option that may be passed to [NewClient].
@@ -277,15 +261,7 @@ func (wrstc *withReadStallTimeoutConfig) ApplyStorageOpt(config *storageConfig) 
 	config.readStallTimeoutConfig = wrstc.readStallTimeoutConfig
 }
 
-// WithGRPCBidiReads provides an [option.ClientOption] that may be passed to
-// [NewGRPCClient].
-//
-// It instructs the client to use the bi-directional gRPC API for all standard object
-// downloads. Additionally, this option is strictly required to use the
-// [MultiRangeDownloader] surface.
-//
-// Note: This option is exclusively supported for gRPC clients.
-func WithGRPCBidiReads() option.ClientOption {
+func withGRPCBidiReads() option.ClientOption {
 	return &withGRPCBidiReadsConfig{}
 }
 
@@ -297,44 +273,16 @@ func (w *withGRPCBidiReadsConfig) ApplyStorageOpt(config *storageConfig) {
 	config.grpcBidiReads = true
 }
 
-// WithAppendableUploads provides an [option.ClientOption] that may be passed to
-// [NewGRPCClient].
-//
-// It enables the client to use appendable object semantics for uploads by default.
-//
-// Note: This option is exclusively supported for gRPC clients.
-func WithAppendableUploads() option.ClientOption {
-	return &withGRPCAppendableUploadsConfig{}
+func withZonalBucketAPIs() option.ClientOption {
+	return &withZonalBucketAPIsConfig{}
 }
 
-type withGRPCAppendableUploadsConfig struct {
+type withZonalBucketAPIsConfig struct {
 	internaloption.EmbeddableAdapter
 }
 
-func (w *withGRPCAppendableUploadsConfig) ApplyStorageOpt(config *storageConfig) {
+func (w *withZonalBucketAPIsConfig) ApplyStorageOpt(config *storageConfig) {
+	// Use both appendable upload semantics and bidi reads.
 	config.grpcAppendableUploads = true
-}
-
-func withOtelMetrics() option.ClientOption {
-	return &withOtelMetricsConfig{}
-}
-
-type withOtelMetricsConfig struct {
-	internaloption.EmbeddableAdapter
-}
-
-func (w *withOtelMetricsConfig) ApplyStorageOpt(c *storageConfig) {
-	c.enableOtelMetrics = true
-}
-
-func withOtelDebugMetrics() option.ClientOption {
-	return &withOtelDebugMetricsConfig{}
-}
-
-type withOtelDebugMetricsConfig struct {
-	internaloption.EmbeddableAdapter
-}
-
-func (w *withOtelDebugMetricsConfig) ApplyStorageOpt(c *storageConfig) {
-	c.enableOtelDebugMetrics = true
+	config.grpcBidiReads = true
 }
