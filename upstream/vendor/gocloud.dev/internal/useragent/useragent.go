@@ -27,7 +27,7 @@ import (
 
 const (
 	prefix  = "go-cloud"
-	version = "0.47.0"
+	version = "0.45.0"
 )
 
 // ClientOption returns an option.ClientOption that sets a Go CDK User-Agent.
@@ -70,12 +70,6 @@ func (t *userAgentTransport) RoundTrip(req *http.Request) (*http.Response, error
 // header for all requests.
 func HTTPClient(client *http.Client, api string) *http.Client {
 	c := *client
-	base := c.Transport
-	if base == nil {
-		// A nil Transport means the client uses http.DefaultTransport
-		// implicitly; wrapping it as-is would panic on the first request.
-		base = http.DefaultTransport
-	}
-	c.Transport = &userAgentTransport{base: base, api: api}
+	c.Transport = &userAgentTransport{base: c.Transport, api: api}
 	return &c
 }

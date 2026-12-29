@@ -76,12 +76,6 @@ spec:
       value: $(params.CACHE_PATH)
     - name: PARAM_WORKING_DIR
       value: $(params.WORKING_DIR)
-    # Scopes generated cache keys to the TaskRun namespace. Backend access
-    # controls remain responsible for tenant isolation.
-    - name: POD_NAMESPACE
-      valueFrom:
-        fieldRef:
-          fieldPath: metadata.namespace
     - name: PARAM_INSECURE
       value: $(params.INSECURE)
     - name: RESULT_CACHE_FETCHED
@@ -98,16 +92,11 @@ spec:
       value: $(params.AWS_SHARED_CREDENTIALS_FILE)
     - name: BLOB_QUERY_PARAMS
       value: $(params.BLOB_QUERY_PARAMS)
-  image: quay.io/prbindal/cache:latest
+  image: quay.io/openshift-pipeline/pipelines-cache-rhel9:next
   args: ["$(params.PATTERNS[*])"]
-  results:
-    - name: digest
-      type: string
   script: |
     #!/usr/bin/env sh
-    
-    echo "RESULT_CACHE_FETCHED: $RESULT_CACHE_FETCHED"
-    
+    set -x
     if [[ ${PARAM_FORCE_CACHE_UPLOAD} == "false" && ${RESULT_CACHE_FETCHED} == "true" ]]; then
       echo "no need to upload cache"
       exit 0
@@ -144,6 +133,4 @@ spec:
                         --target ${PARAM_TARGET} \
                         --folder ${PARAM_CACHE_PATH} \
                         --insecure ${PARAM_INSECURE} \
-                        --namespace "${POD_NAMESPACE}" \
-                        --digest-file "$(step.results.digest.path)" \
                         --workingdir ${PARAM_WORKING_DIR}
